@@ -89,9 +89,7 @@ class WsTransport(BaseWsTransport):
                 if "binary" not in event.subprotocols:
                     self._raw_tx.write(self._conn.send(CloseConnection(code=1000)))
                     return TransportEvent.DISCONNECT
-                target = event.target.rpartition("/")[2]
-                if target.endswith("_test"):
-                    target = target[:-5]
+                target = event.target.rpartition("/")[2].removesuffix("_test")
                 if not target.startswith("api"):
                     self._raw_tx.write(self._conn.send(CloseConnection(code=1000)))
                     return TransportEvent.DISCONNECT

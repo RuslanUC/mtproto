@@ -13,7 +13,7 @@ class QuickAckPacket(BasePacket, AutoRepr):
     def write(self) -> bytes:
         return self.token
 
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         if not isinstance(other, self.__class__):
             return False
         return self.token == other.token

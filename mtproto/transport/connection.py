@@ -5,8 +5,9 @@ from typing import Generic, TypeVar
 from .buffer import RxBuffer, TxBuffer
 from .packets import BasePacket
 from .transports import AbridgedTransport, HttpTransport
+from .transports._http_base import BaseHttpTransport
 from .transports.base_transport import BaseTransport
-from ..enums import ConnectionRole, TransportType
+from ..enums import ConnectionRole, TransportType, TransportEvent
 
 TransportT = TypeVar("TransportT", bound=BaseTransport)
 
@@ -47,11 +48,11 @@ class Connection(Generic[TransportT]):
 
         self._transport = BaseTransport.from_buffer(self._rx_buffer, self._tx_buffer)
         if self._transport is None:
-            return None
-        if isinstance(self._transport, HttpTransport) and self._transport_param_http_keepalive is not None:
+            return
+        if isinstance(self._transport, BaseHttpTransport) and self._transport_param_http_keepalive is not None:
             self._transport.set_keepalive(self._transport_param_http_keepalive)
 
-    def next_event(self) -> BasePacket | None:
+    def next_event(self) -> BasePacket | TransportEvent | None:
         self._create_transport_if_does_not_exist(True)
         if self._transport is None:
             return None
@@ -110,7 +111,7 @@ class Connection(Generic[TransportT]):
                 f"Cannot set {required_transport.TYPE.value} transport \"{param_name}\" "
                 f"parameter on SERVER connection.")
         if not issubclass(self._transport_cls, required_transport):
-            raise ValueError(
+            raise TypeError(
                 f"Cannot set {required_transport.TYPE.value} \"{param_name}\" "
                 f"parameter on {self._transport_cls.TYPE.value} transport."
             )
@@ -118,6 +119,8 @@ class Connection(Generic[TransportT]):
     def client_http_set_host(self: Connection[HttpTransport], value: str) -> None:
         self._check_role_and_transport_for_param(ConnectionRole.CLIENT, HttpTransport, "host")
         self._client_make_transport_maybe()
+        if self._transport is None:
+            raise RuntimeError("Unreachable")
         self._transport.set_host(value)
 
     def client_http_set_keepalive(self: Connection[HttpTransport], value: bool) -> None:
@@ -131,6 +134,8 @@ class Connection(Generic[TransportT]):
     def client_http_set_require_cors(self: Connection[HttpTransport], value: bool) -> None:
         self._check_role_and_transport_for_param(ConnectionRole.CLIENT, HttpTransport, "require_cors")
         self._client_make_transport_maybe()
+        if self._transport is None:
+            raise RuntimeError("Unreachable")
         self._transport.set_require_cors(value)
 
     @property
@@ -141,5 +146,5 @@ class Connection(Generic[TransportT]):
     def transport_type(self) -> TransportType | None:
         if self._transport is None:
             return None
-        return self._transport.TYp
+        return self._transport.TYPE
 

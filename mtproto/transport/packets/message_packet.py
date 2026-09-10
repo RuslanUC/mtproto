@@ -44,7 +44,7 @@ class UnencryptedMessagePacket(MessagePacket, AutoRepr):
                 self.message_data
         )
 
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         if not isinstance(other, self.__class__):
             return False
         return self.message_id == other.message_id and self.message_data == other.message_data
@@ -76,7 +76,7 @@ class EncryptedMessagePacket(MessagePacket, AutoRepr):
         decrypted = ige256_decrypt(self.encrypted_data, aes_key, aes_iv)
         return DecryptedMessagePacket.parse(decrypted)
 
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         if not isinstance(other, self.__class__):
             return False
         return (
@@ -98,7 +98,7 @@ class DecryptedMessagePacket(MessagePacket, AutoRepr):
         self.message_id = message_id
         self.seq_no = seq_no
         self.data = data
-        self.padding = padding
+        self.padding = padding or b""
 
     def write(self) -> bytes:
         raise NotImplementedError(
@@ -160,7 +160,7 @@ class DecryptedMessagePacket(MessagePacket, AutoRepr):
             Int.write(-abs(Int.read_bytes(msg_key_large[:4])))
         )
 
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         if not isinstance(other, self.__class__):
             return False
 

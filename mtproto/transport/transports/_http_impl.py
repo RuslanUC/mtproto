@@ -64,7 +64,7 @@ class HttpTransport(BaseHttpTransport):
             if isinstance(event, h11.Data):
                 next_event = conn.next_event()
                 if not isinstance(next_event, h11.EndOfMessage):
-                    raise RuntimeError(f"Expected EndOfMessage, got {next_event!r}")
+                    raise RuntimeError(f"Expected EndOfMessage, got {next_event!r}")  # noqa TRY004
                 if self.our_role is ConnectionRole.CLIENT:
                     log.debug("New h11 cycle")
                     conn.start_next_cycle()

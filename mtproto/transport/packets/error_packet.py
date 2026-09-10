@@ -13,7 +13,7 @@ class ErrorPacket(BasePacket, AutoRepr):
     def write(self) -> bytes:
         return (-self.error_code).to_bytes(4, "little", signed=True)
 
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         if not isinstance(other, self.__class__):
             return False
         return self.error_code == other.error_code

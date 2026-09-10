@@ -237,7 +237,7 @@ def test_full_obf_raises() -> None:
 
 
 def test_full_quick_ack_raises() -> None:
-    with pt.raises(ValueError):
+    with pt.raises(TypeError):
         cli = Connection(ConnectionRole.CLIENT, transport=transports.FullTransport, obfuscated=False)
         cli.send(QuickAckPacket(b"\x80" * 4))
 
@@ -258,7 +258,7 @@ def test_invalid_transport() -> None:
         def peek(self) -> BasePacket | None:
             return None
 
-    with pt.raises(ValueError):
+    with pt.raises(TypeError):
         cli = Connection(ConnectionRole.CLIENT, transport=NotSupportedTransport, obfuscated=True)
         cli.send(ErrorPacket(400))
 

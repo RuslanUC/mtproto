@@ -1,5 +1,6 @@
 from io import BytesIO
-from typing import Self, MutableSequence
+from typing import Self
+from collections.abc import MutableSequence
 
 from .message import Message
 from ...utils import Int

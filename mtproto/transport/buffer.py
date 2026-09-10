@@ -66,7 +66,8 @@ class TxBuffer(_BaseBuffer):
 
     def write(self, data: bytes | TxBuffer) -> None:
         if isinstance(data, TxBuffer):
-            assert data._ctr is None
+            if data._ctr is not None:
+                raise ValueError("Cannot write encrypted TxBuffer into another TxBuffer")
             data = data.get_data()
         if self._ctr:
             # TODO: inplace encrypt

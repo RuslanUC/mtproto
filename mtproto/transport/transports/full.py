@@ -56,7 +56,7 @@ class FullTransport(TcpTransport):
 
     def write(self, packet: BasePacket) -> None:
         if isinstance(packet, QuickAckPacket):
-            raise ValueError("\"Full\" transport does not support quick-acks.")
+            raise TypeError("\"Full\" transport does not support quick-acks.")
 
         data = packet.write()
 

@@ -36,3 +36,12 @@ class HttpTransport(BaseHttpTransport):
 
     def ready_write(self) -> bool:
         raise _ERROR
+
+    def set_host(self, value: str) -> None:
+        raise _ERROR
+
+    def set_keepalive(self, value: bool) -> None:
+        raise _ERROR
+
+    def set_require_cors(self, value: bool) -> None:
+        raise _ERROR

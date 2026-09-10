@@ -153,7 +153,7 @@ class BaseTransport(ABC):
         rx_buf.readexactly(56)
 
         if (transport := cls.from_buffer(rx_buf, tx_buf, True)) is None:
-            raise ValueError(f"Unknown transport!")
+            raise ValueError("Unknown transport!")
 
         rx_buf.readexactly(4)
 
@@ -181,7 +181,7 @@ class BaseTransport(ABC):
         elif issubclass(transport_cls, transports.WsTransport):
             transport = transports.WsTransport(ConnectionRole.CLIENT, rx_buf, tx_buf)
         else:
-            raise ValueError(f"Unknown transport class: {transport_cls}")
+            raise TypeError(f"Unknown transport class: {transport_cls}")
 
         if obf:
             header = tx_buf.get_data()

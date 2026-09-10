@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from array import array
 from io import BytesIO
-from typing import MutableSequence, Self
+from typing import Self
+from collections.abc import MutableSequence
 
 from mtproto.utils import Int
 

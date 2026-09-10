@@ -317,7 +317,7 @@ class Session:
     def _fetch_future_salts_maybe(self, force: bool = False) -> None:
         if self._role is ConnectionRole.SERVER:
             return
-        if self._future_salts_req is not None and (time() - self._salts_fetched_at) < 1 * 60:
+        if self._future_salts_req is not None and (time() - self._salts_fetched_at) < 1 * 60:  # noqa SIM114
             return
         elif not force and (time() - self._salts_fetched_at) < 5 * 60:
             return
@@ -481,7 +481,7 @@ class Session:
 
     def clear_pending(self, older_than: int) -> None:
         to_remove = []
-        for msg_id in self._pending.keys():
+        for msg_id in self._pending:
             if (msg_id >> 32) < (time() - older_than):
                 to_remove.append(msg_id)
 
