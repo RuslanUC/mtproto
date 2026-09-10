@@ -2,24 +2,18 @@ from __future__ import annotations
 
 import logging
 
-try:
-    import h11
-except ImportError:
-    h11 = None
+from .base_transport import TcpTransport, BaseTransport
+import h11
 
-try:
-    import wsproto
-    from wsproto.events import Request, BytesMessage, AcceptConnection, CloseConnection
-except ImportError:
-    wsproto = None
-    Request = BytesMessage = AcceptConnection = CloseConnection = None
+import wsproto
+from wsproto.events import Request, BytesMessage, AcceptConnection, CloseConnection
 
-from .base_transport import BaseTransport, TcpTransport
-from ..packets import BasePacket
+from mtproto import ConnectionRole
 from mtproto.transport import transports
+from mtproto.enums import TransportEvent, TransportType
+from ._ws_base import BaseWsTransport
+from ..packets import BasePacket
 from .. import RxBuffer, TxBuffer
-from ... import ConnectionRole
-from ...enums import TransportEvent, TransportType
 
 _CORS_HEADERS = [
     (b"Access-Control-Allow-Origin", b"*"),
@@ -31,7 +25,7 @@ _CORS_HEADERS = [
 log = logging.getLogger(__name__)
 
 
-class WsTransport(BaseTransport):
+class WsTransport(BaseWsTransport):
     SUPPORTS_OBFUSCATION = False
     TYPE = TransportType.WEBSOCKET
 
@@ -55,6 +49,9 @@ class WsTransport(BaseTransport):
         self._raw_tx = TxBuffer()
 
     def _write_maybe(self) -> None:
+        if self._conn is None:
+            raise RuntimeError("self._conn is None")
+
         log.debug(f"Wsproto state is {self._conn.state}")
         if self._conn.state is not wsproto.ConnectionState.OPEN:
             return
@@ -70,12 +67,18 @@ class WsTransport(BaseTransport):
         elif self._conn is None and self.our_role is ConnectionRole.SERVER:
             self._conn = wsproto.WSConnection(wsproto.ConnectionType.SERVER)
 
+        if self._conn is None:
+            raise RuntimeError("self._conn is None")
+
         if self.rx_buffer:
             self._conn.receive_data(self.rx_buffer.readall())
 
         return super().read()
 
     def _read(self) -> BasePacket | TransportEvent | None:
+        if self._conn is None:
+            raise RuntimeError("self._conn is None")
+
         self._write_maybe()
 
         for event in self._conn.events():
@@ -103,21 +106,26 @@ class WsTransport(BaseTransport):
                 log.warning(f"Got unknown event: {event!r}")
 
         if self.our_role is ConnectionRole.SERVER and self._raw is None:
-            self._raw = BaseTransport.from_buffer(self._raw_rx, self._raw_tx)
+            self._raw = BaseTransport.from_buffer(self._raw_rx, self._raw_tx, _only_tcp=True)
             if self._raw is not None and not self._raw.is_obfuscated:
                 self._raw_tx.write(self._conn.send(CloseConnection(code=1000)))
                 return TransportEvent.DISCONNECT
         if self._raw is not None:
             return self._raw.read()
 
+        return None
+
     def write(self, packet: BasePacket) -> None:
         if self._conn is None and self.our_role is ConnectionRole.CLIENT:
-            self._conn = wsproto.WSConnection(wsproto.ConnectionType.CLIENT)
-            to_write = self._conn.send(Request(host="127.0.0.1", target="/apiws", subprotocols=["binary"]))
+            self._conn = conn = wsproto.WSConnection(wsproto.ConnectionType.CLIENT)
+            to_write = conn.send(Request(host="127.0.0.1", target="/apiws", subprotocols=["binary"]))
             self.tx_buffer.write(to_write)
             self._raw = BaseTransport.new(self._raw_tx, self._raw_rx, transports.AbridgedTransport, True)
         elif self._conn is None and self.our_role is ConnectionRole.SERVER:
             raise RuntimeError
+
+        if self._raw is None:
+            raise RuntimeError("self._raw is None")
 
         self._raw.write(packet)
         self._write_maybe()

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from os import urandom
-from typing import overload, Literal
+from typing import overload, Literal, TypeVar
 
 from mtproto.crypto.aes import ctr256_encrypt
 from mtproto.enums import ConnectionRole, TransportEvent, TransportType
@@ -77,19 +77,40 @@ class BaseTransport(ABC):
     @classmethod
     @overload
     def from_buffer(
-            cls, rx_buf: RxBuffer, tx_buf: TxBuffer, _for_obfuscated: Literal[False] = False,
+            cls, rx_buf: RxBuffer, tx_buf: TxBuffer,
+            _for_obfuscated: Literal[False] = False, _only_tcp: Literal[False] = False,
     ) -> BaseTransport | None:
         ...
 
     @classmethod
     @overload
     def from_buffer(
-            cls, rx_buf: RxBuffer, tx_buf: TxBuffer, _for_obfuscated: Literal[True] = False,
+            cls, rx_buf: RxBuffer, tx_buf: TxBuffer,
+            _for_obfuscated: Literal[True] = True, _only_tcp: Literal[False] = False,
     ) -> TcpTransport | None:
         ...
 
     @classmethod
-    def from_buffer(cls, rx_buf: RxBuffer, tx_buf: TxBuffer, _for_obfuscated: bool = False) -> BaseTransport | None:
+    @overload
+    def from_buffer(
+            cls, rx_buf: RxBuffer, tx_buf: TxBuffer,
+            _for_obfuscated: Literal[False] = False, _only_tcp: Literal[True] = True,
+    ) -> TcpTransport | None:
+        ...
+
+    @classmethod
+    @overload
+    def from_buffer(
+            cls, rx_buf: RxBuffer, tx_buf: TxBuffer,
+            _for_obfuscated: Literal[True] = True, _only_tcp: Literal[True] = True,
+    ) -> TcpTransport | None:
+        ...
+
+    @classmethod
+    def from_buffer(
+            cls, rx_buf: RxBuffer, tx_buf: TxBuffer,
+            _for_obfuscated: bool = False, _only_tcp: bool = False,
+    ) -> BaseTransport | None:
         ef_count = 4 if _for_obfuscated else 1
         if len(rx_buf) < ef_count:
             return None
@@ -139,7 +160,7 @@ class BaseTransport(ABC):
         return transport
 
     @classmethod
-    def new(cls, tx_buf: TxBuffer, rx_buf: RxBuffer, transport_cls: type[BaseTransport], obf: bool) -> BaseTransport:
+    def new(cls, tx_buf: TxBuffer, rx_buf: RxBuffer, transport_cls: type[BaseTransportT], obf: bool) -> BaseTransportT:
         if obf and not transport_cls.SUPPORTS_OBFUSCATION:
             raise ValueError(f"\"{transport_cls.__name__}\" transport does not support obfuscation")
 
@@ -193,3 +214,6 @@ class BaseTransport(ABC):
 
 class TcpTransport(BaseTransport, ABC):
     ...
+
+
+BaseTransportT = TypeVar("BaseTransportT", bound=BaseTransport)
