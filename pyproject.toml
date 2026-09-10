@@ -41,6 +41,7 @@ ws = [
 dev = [
     "pytest>=9.1.1,<10",
     "pytest-cov>=7.1.0,<8",
+    "ruff>=0.16.6",
 ]
 
 [build-system]
@@ -61,3 +62,35 @@ strict_markers = true
 strict_parametrization_ids = true
 strict_xfail = false
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+indent-width = 4
+target-version = "py311"
+exclude = [
+    "tests",
+]
+fix = false
+
+[tool.ruff.format]
+skip-magic-trailing-comma = true
+quote-style = "double"
+indent-style = "space"
+
+[tool.ruff.lint]
+ignore = [
+    "E501",  # line too long
+    "I001",  # imports
+    "RUF023",  # unsorted __slots__
+    "F401",  # imported but unused in __init__.py (with __all__ missing)
+    "PLC0105",  # TypeVar name does not reflect covariance
+    "PYI019",  # custom TypeVar for self/cls
+    "B028",  # no "stacklevel" in warnings.warn
+    "EXE002",  # executable, no shebang
+]
+extend-select = [
+    "UP",  # pyupgrade
+    "B",
+    "S101",
+    "C4",
+]
