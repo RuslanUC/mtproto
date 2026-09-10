@@ -2,15 +2,11 @@ from __future__ import annotations
 
 import logging
 
-from .. import RxBuffer, TxBuffer
-
-try:
-    import h11
-except ImportError:
-    h11 = None
+import h11
 
 from mtproto.enums import ConnectionRole, TransportEvent, TransportType
-from .base_transport import BaseTransport
+from ._http_base import BaseHttpTransport
+from .. import RxBuffer, TxBuffer
 from ..packets import BasePacket, ErrorPacket, MessagePacket
 
 _CORS_HEADERS = [
@@ -23,7 +19,7 @@ _CORS_HEADERS = [
 log = logging.getLogger(__name__)
 
 
-class HttpTransport(BaseTransport):
+class HttpTransport(BaseHttpTransport):
     SUPPORTS_OBFUSCATION = False
     TYPE = TransportType.HTTP
 
@@ -39,9 +35,6 @@ class HttpTransport(BaseTransport):
             tx_buffer: TxBuffer,
             max_packet_size: int = 1024 * 1024,
     ) -> None:
-        if h11 is None:
-            raise RuntimeError("h11 is required for http transport")
-
         super().__init__(role, rx_buffer, tx_buffer, max_packet_size)
 
         self._conn: h11.Connection | None = None
@@ -49,28 +42,32 @@ class HttpTransport(BaseTransport):
         self._length: int | None = None
         self._skip_data = False
 
-        self._host = "127.0.0.1"
+        self._host = b"127.0.0.1"
         self._keep_alive = True
         self._cors_headers = False
 
     def _read(self) -> BasePacket | TransportEvent | None:
         if self._conn is None:
-            self._conn = h11.Connection(our_role=h11.SERVER if self.our_role is ConnectionRole.SERVER else h11.CLIENT)
+            self._conn = conn = h11.Connection(
+                our_role=h11.SERVER if self.our_role is ConnectionRole.SERVER else h11.CLIENT,
+            )
+        else:
+            conn = self._conn
 
         if len(self.rx_buffer):
-            self._conn.receive_data(self.rx_buffer.readall())
+            conn.receive_data(self.rx_buffer.readall())
 
         while True:
-            event = self._conn.next_event()
+            event = conn.next_event()
             log.debug(f"Got h11 event {event if event in (h11.NEED_DATA, h11.PAUSED) else type(event)}")
-            log.debug(f"Our h11 state is {self._conn.our_state}, theirs is {self._conn.their_state}")
+            log.debug(f"Our h11 state is {conn.our_state}, theirs is {conn.their_state}")
             if isinstance(event, h11.Data):
-                next_event = self._conn.next_event()
+                next_event = conn.next_event()
                 if not isinstance(next_event, h11.EndOfMessage):
                     raise RuntimeError(f"Expected EndOfMessage, got {next_event!r}")
                 if self.our_role is ConnectionRole.CLIENT:
                     log.debug("New h11 cycle")
-                    self._conn.start_next_cycle()
+                    conn.start_next_cycle()
                 self._length = None
                 if self._skip_data:
                     return None
@@ -102,7 +99,11 @@ class HttpTransport(BaseTransport):
 
     def write(self, packet: BasePacket) -> None:
         if self._conn is None:
-            self._conn = h11.Connection(our_role=h11.SERVER if self.our_role is ConnectionRole.SERVER else h11.CLIENT)
+            self._conn = conn = h11.Connection(
+                our_role=h11.SERVER if self.our_role is ConnectionRole.SERVER else h11.CLIENT,
+            )
+        else:
+            conn = self._conn
 
         data = packet.write()
 
@@ -120,15 +121,15 @@ class HttpTransport(BaseTransport):
             if self._need_cors_headers:
                 headers.extend(_CORS_HEADERS)
 
-            if to_write := self._conn.send(h11.Response(status_code=status_code, headers=headers)):
+            if to_write := conn.send(h11.Response(status_code=status_code, headers=headers)):
                 self.tx_buffer.write(to_write)
-            if to_write := self._conn.send(h11.Data(data=data if not is_err else b"")):
+            if to_write := conn.send(h11.Data(data=data if not is_err else b"")):
                 self.tx_buffer.write(to_write)
-            if to_write := self._conn.send(h11.EndOfMessage()):
+            if to_write := conn.send(h11.EndOfMessage()):
                 self.tx_buffer.write(to_write)
 
             log.debug("New h11 cycle")
-            self._conn.start_next_cycle()
+            conn.start_next_cycle()
         else:
             headers = [
                 (b"host", self._host),
@@ -141,18 +142,18 @@ class HttpTransport(BaseTransport):
             if self._cors_headers:
                 target += b"w"
 
-            if to_write := self._conn.send(h11.Request(method=b"POST", headers=headers, target=target)):
+            if to_write := conn.send(h11.Request(method=b"POST", headers=headers, target=target)):
                 self.tx_buffer.write(to_write)
-            if to_write := self._conn.send(h11.Data(data=data)):
+            if to_write := conn.send(h11.Data(data=data)):
                 self.tx_buffer.write(to_write)
-            if to_write := self._conn.send(h11.EndOfMessage()):
+            if to_write := conn.send(h11.EndOfMessage()):
                 self.tx_buffer.write(to_write)
 
     def _has_packet(self) -> bool:
         return self.peek() is not None
 
     def set_host(self, value: str) -> None:
-        self._host = value
+        self._host = value.encode("latin1")
 
     def set_keepalive(self, value: bool) -> None:
         self._keep_alive = value

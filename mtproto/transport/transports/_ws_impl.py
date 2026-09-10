@@ -38,9 +38,6 @@ class WsTransport(BaseWsTransport):
             tx_buffer: TxBuffer,
             max_packet_size: int = 1024 * 1024,
     ) -> None:
-        if h11 is None or wsproto is None:
-            raise RuntimeError("h11 and wsproto are required for ws transport")
-
         super().__init__(role, rx_buffer, tx_buffer, max_packet_size)
 
         self._conn: wsproto.WSConnection | None = None

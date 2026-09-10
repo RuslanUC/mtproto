@@ -2,7 +2,15 @@ from .abridged import AbridgedTransport
 from .full import FullTransport
 from .intermediate import IntermediateTransport
 from .padded_intermediate import PaddedIntermediateTransport
-from .http import HttpTransport
+
+try:
+    import h11
+    from ._http_impl import HttpTransport
+except ImportError:
+    h11 = None
+    from ._http_stub import HttpTransport
+finally:
+    del h11
 
 try:
     import h11
