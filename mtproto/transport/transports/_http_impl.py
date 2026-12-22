@@ -105,6 +105,8 @@ class HttpTransport(BaseHttpTransport):
                     self._data = None
                     self._error_code = event.status_code
                 continue
+            elif isinstance(event, h11.ConnectionClosed):
+                return TransportEvent.DISCONNECT
             break
 
     def write(self, packet: BasePacket) -> None:

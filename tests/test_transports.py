@@ -3,6 +3,8 @@ from random import randint
 from zlib import crc32
 
 import pytest
+import wsproto
+from wsproto.events import Request, AcceptConnection, CloseConnection
 
 from mtproto.crypto import BaseCryptoBackend
 from mtproto.crypto.aes import PyaesCryptoBackend, TgcryptoCryptoBackend
@@ -476,3 +478,17 @@ def test_http_error_response_recovery():
     received = cli.next_event()
     assert isinstance(received, UnencryptedMessagePacket)
     assert received == packet
+
+
+def test_ws_connection_closed():
+    srv = transports.WsTransport(ConnectionRole.SERVER, RxBuffer(), TxBuffer())
+    client = wsproto.WSConnection(wsproto.ConnectionType.CLIENT)
+
+    srv.rx_buffer.data_received(client.send(Request(host="127.0.0.1", target="/apiws", subprotocols=["binary"])))
+    assert srv.read() is None
+
+    client.receive_data(srv.tx_buffer.get_data())
+    assert isinstance(next(iter(client.events())), AcceptConnection)
+
+    srv.rx_buffer.data_received(client.send(CloseConnection(code=1000)))
+    assert srv.read() is TransportEvent.DISCONNECT

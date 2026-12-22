@@ -83,6 +83,8 @@ class WsTransport(BaseWsTransport):
             log.debug(f"Wsproto state is {self._conn.state}")
             if isinstance(event, BytesMessage):
                 self._raw_rx.data_received(event.data)
+            elif isinstance(event, CloseConnection):
+                return TransportEvent.DISCONNECT
             elif self.our_role is ConnectionRole.CLIENT and isinstance(event, AcceptConnection):
                 self._write_maybe()
             elif self.our_role is ConnectionRole.SERVER and isinstance(event, Request):
