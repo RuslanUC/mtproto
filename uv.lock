@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11, <4.0"
 
 [[package]]
@@ -137,6 +137,7 @@ wheels = [
 name = "mtproto"
 version = "0.3.1"
 source = { editable = "." }
+default-groups = "all"
 
 [package.optional-dependencies]
 http = [
@@ -155,9 +156,15 @@ ws = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "ruff" },
+]
+test = [
+    { name = "h11" },
+    { name = "pyaes" },
     { name = "pytest" },
     { name = "pytest-cov" },
-    { name = "ruff" },
+    { name = "tgcrypto" },
+    { name = "wsproto" },
 ]
 
 [package.metadata]
@@ -171,10 +178,14 @@ requires-dist = [
 provides-extras = ["tgcrypto", "pyaes", "http", "ws"]
 
 [package.metadata.requires-dev]
-dev = [
+dev = [{ name = "ruff", specifier = ">=0.16.6" }]
+test = [
+    { name = "h11", specifier = ">=0.16.0,<1.0" },
+    { name = "pyaes", specifier = ">=1.6.1,<2.0" },
     { name = "pytest", specifier = ">=9.1.1,<10" },
     { name = "pytest-cov", specifier = ">=7.1.0,<8" },
-    { name = "ruff", specifier = ">=0.16.6" },
+    { name = "tgcrypto", specifier = ">=1.2.5,<2.0" },
+    { name = "wsproto", specifier = ">=1.3.2,<2.0" },
 ]
 
 [[package]]

@@ -25,6 +25,9 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --all-groups --all-extras --dev
 
+      - name: Check code with ruff
+        run: uv run ruff check mtproto
+
       - name: Disable GIL on free-threaded Python builds
         run: |
           if [[ "${{ matrix.python-version }}" == "3.13t" || "${{ matrix.python-version }}" == "3.14t" ]]; then
