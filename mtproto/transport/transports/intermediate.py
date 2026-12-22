@@ -15,15 +15,16 @@ class IntermediateTransport(TcpTransport):
         if len(self.rx_buffer) < 4:
             return None
 
-        is_quick_ack = (self.rx_buffer.peekexactly(1)[0] & 0x80) == 0x80
+        length = int.from_bytes(self.rx_buffer.peekexactly(4), "little")
+        is_quick_ack = (length & 0x80000000) != 0
         if is_quick_ack and self.our_role == ConnectionRole.CLIENT:
             data = self.rx_buffer.readexactly(4)
             return QuickAckPacket(data)
 
-        length = int.from_bytes(self.rx_buffer.peekexactly(4), "little") & 0x7FFFFFFF
+        length &= 0x7FFFFFFF
         if length > self.max_packet_size:
             return TransportEvent.DISCONNECT
-        if len(self.rx_buffer) < length:
+        if len(self.rx_buffer) < length + 4:
             return None
 
         self.rx_buffer.readexactly(4)
@@ -45,10 +46,11 @@ class IntermediateTransport(TcpTransport):
     def _has_packet(self) -> bool:
         if len(self.rx_buffer) < 4:
             return False
-        if self.rx_buffer.peekexactly(1)[0] & 0x80 == 0x80:  # TODO: ?
+        length = int.from_bytes(self.rx_buffer.peekexactly(4), "little")
+        if (length & 0x80000000) != 0:
             return True
 
-        length = int.from_bytes(self.rx_buffer.peekexactly(4), "little") & 0x7FFFFFFF
+        length &= 0x7FFFFFFF
         return len(self.rx_buffer) >= (length + 4) or length > self.max_packet_size
 
     def ready_read(self) -> bool:

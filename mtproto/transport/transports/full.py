@@ -31,7 +31,7 @@ class FullTransport(TcpTransport):
             return None
 
         length = int.from_bytes(self.rx_buffer.peekexactly(4), "little")
-        if length > self.max_packet_size:
+        if length < 12 or length > self.max_packet_size:
             return TransportEvent.DISCONNECT
         if len(self.rx_buffer) < length:
             return None
@@ -43,11 +43,11 @@ class FullTransport(TcpTransport):
 
         crc = int.from_bytes(crc_bytes, "little")
         if crc != crc32(length_bytes + seq_no_bytes + data):
-            return None
+            return TransportEvent.DISCONNECT
 
         seq_no = int.from_bytes(seq_no_bytes, "little")
         if seq_no != self._seq_no_r:
-            return None
+            return TransportEvent.DISCONNECT
 
         self._seq_no_r += 1
 

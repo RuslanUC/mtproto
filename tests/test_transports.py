@@ -276,13 +276,14 @@ def test_invalid_transport() -> None:
 def test_full_invalid_seq_no() -> None:
     srv = Connection(ConnectionRole.SERVER)
     cli = Connection(ConnectionRole.CLIENT, transport=transports.FullTransport, obfuscated=False)
-    to_send = cli.send(ErrorPacket(400))
-    to_send = bytearray(to_send)
+    srv.data_received(cli.send(ErrorPacket(400)))
+    assert isinstance(srv.next_event(), ErrorPacket)
+
+    to_send = bytearray(cli.send(ErrorPacket(400)))
     to_send[4:8] = (int.from_bytes(to_send[4:8], "little") + 123).to_bytes(4, "little")
     to_send[-4:] = crc32(to_send[:-4]).to_bytes(4, byteorder="little")
-    to_send = bytes(to_send)
-    srv.data_received(to_send)
-    assert srv.next_event() is None
+    srv.data_received(bytes(to_send))
+    assert srv.next_event() is TransportEvent.DISCONNECT
 
 
 def test_full_invalid_crc() -> None:
@@ -292,7 +293,7 @@ def test_full_invalid_crc() -> None:
     to_send = bytearray(to_send)
     to_send[-4:] = (int.from_bytes(to_send[-4:], "little") + 1).to_bytes(4, "little")
     srv.data_received(to_send)
-    assert srv.next_event() is None
+    assert srv.next_event() is TransportEvent.DISCONNECT
 
 
 @default_parametrize
@@ -400,3 +401,19 @@ def test_ws_ready_read_before_read():
 
     cli = transports.WsTransport(ConnectionRole.CLIENT, RxBuffer(), TxBuffer())
     assert not cli.ready_read()
+
+
+@pt.mark.parametrize("transport_obf", [False, True])
+def test_intermediate_partial_packet(transport_obf: bool) -> None:
+    srv = Connection(ConnectionRole.SERVER)
+    cli = Connection(ConnectionRole.CLIENT, transport=transports.IntermediateTransport, obfuscated=transport_obf)
+
+    to_send = cli.send(UnencryptedMessagePacket(0, urandom(16)))
+    srv.data_received(to_send[:-1])
+    assert srv.next_event() is None
+
+
+def test_full_invalid_length() -> None:
+    srv = Connection(ConnectionRole.SERVER)
+    srv.data_received((8).to_bytes(4, "little") + b"\x00" * 4)
+    assert srv.next_event() is TransportEvent.DISCONNECT
