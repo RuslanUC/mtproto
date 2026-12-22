@@ -16,6 +16,13 @@ _CORS_HEADERS = [
     (b"Access-Control-Allow-Headers", b"origin, content-type"),
     (b"Access-Control-Max-Age", b"1728000"),
 ]
+_OPTIONS_HEADERS = [
+    (b"content-type", b"text/plain"),
+    (b"pragma", b"no-cache"),
+    (b"cache-control", b"no-store"),
+    (b"content-length", b"0"),
+]
+_OPTIONS_CORS_HEADERS = _OPTIONS_HEADERS + _CORS_HEADERS
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +33,7 @@ class HttpTransport(BaseHttpTransport):
 
     __slots__ = (
         "_conn", "_need_cors_headers", "_host", "_keep_alive", "_cors_headers", "_data", "_error_code",
+        "_pending_response",
     )
 
     def __init__(
@@ -46,6 +54,11 @@ class HttpTransport(BaseHttpTransport):
         self._host = b"127.0.0.1"
         self._keep_alive = True
         self._cors_headers = False
+        self._pending_response: tuple[int, list[tuple[bytes, bytes]]] | None = None
+
+    def _write_response(self, conn: h11.Connection, status_code: int, headers: list[tuple[bytes, bytes]]) -> None:
+        self.tx_buffer.write(conn.send(h11.Response(status_code=status_code, headers=headers)))
+        self.tx_buffer.write(conn.send(h11.EndOfMessage()))
 
     def _read(self) -> BasePacket | TransportEvent | None:
         if self._conn is None:
@@ -63,13 +76,20 @@ class HttpTransport(BaseHttpTransport):
             log.debug(f"Got h11 event {event if event in (h11.NEED_DATA, h11.PAUSED) else type(event)}")
             log.debug(f"Our h11 state is {conn.our_state}, theirs is {conn.their_state}")
             if isinstance(event, h11.Data):
-                if self._error_code is not None:
+                if self._error_code is not None or self._pending_response is not None:
                     continue
                 if self._data is None:
                     self._data = bytearray()
                 self._data += event.data
                 continue
             elif isinstance(event, h11.EndOfMessage):
+                if self._pending_response is not None:
+                    status_code, headers = self._pending_response
+                    self._pending_response = None
+                    self._write_response(conn, status_code, headers)
+                    if self.our_role is ConnectionRole.SERVER:
+                        conn.start_next_cycle()
+                    continue
                 data, self._data = self._data, None
                 if self.our_role is ConnectionRole.CLIENT:
                     log.debug("New h11 cycle")
@@ -84,6 +104,15 @@ class HttpTransport(BaseHttpTransport):
                 return MessagePacket.parse(data, crypto_backend=self.crypto_backend)
             elif isinstance(event, h11.Request):
                 self._need_cors_headers = b"w" in event.target.rpartition(b"/")[-1]
+
+                if event.method in (b"OPTIONS", b"HEAD"):
+                    if event.method == b"OPTIONS":
+                        headers = _OPTIONS_CORS_HEADERS if self._need_cors_headers else _OPTIONS_HEADERS
+                        self._pending_response = (200, headers)
+                    else:
+                        self._pending_response = (501, [(b"content-length", b"0")])
+                    continue
+
                 for header in event.headers:
                     if header[0] == b"content-length":
                         try:

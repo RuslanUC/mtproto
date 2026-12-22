@@ -126,7 +126,7 @@ class BaseTransport(ABC):
         if len(rx_buf) < 4:
             return None
 
-        header = rx_buf.peekexactly(4)
+        header = bytes(rx_buf.peekexactly(4))
 
         if header == b"\xee" * 4:
             rx_buf.readexactly(4)
@@ -138,17 +138,17 @@ class BaseTransport(ABC):
             return transports.PaddedIntermediateTransport(
                 ConnectionRole.SERVER, rx_buf, tx_buf, crypto_backend=crypto_backend,
             )
-        elif header == b"POST":
-            if _only_tcp:
-                # TODO: return DISCONNECT?
-                return None
-            return transports.HttpTransport(ConnectionRole.SERVER, rx_buf, tx_buf, crypto_backend=crypto_backend)
         elif header == b"GET ":
             if _only_tcp:
                 # TODO: return DISCONNECT?
                 return None
             # GET requests cannot have body, so assuming that transport is ws
             return transports.WsTransport(ConnectionRole.SERVER, rx_buf, tx_buf, crypto_backend=crypto_backend)
+        elif header in HTTP_HEADER:
+            if _only_tcp:
+                # TODO: return DISCONNECT?
+                return None
+            return transports.HttpTransport(ConnectionRole.SERVER, rx_buf, tx_buf, crypto_backend=crypto_backend)
         elif len(rx_buf) >= 8 and rx_buf.peekexactly(4, 4) == b"\x00" * 4:
             return transports.FullTransport(ConnectionRole.SERVER, rx_buf, tx_buf, crypto_backend=crypto_backend)
         elif len(rx_buf) < 64:
