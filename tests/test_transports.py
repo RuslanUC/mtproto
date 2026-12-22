@@ -253,17 +253,20 @@ def test_invalid_transport() -> None:
     class NotSupportedTransport(BaseTransport):
         SUPPORTS_OBFUSCATION = True
 
-        def read(self) -> None:
+        def write(self, packet: BasePacket) -> None:
             return None
 
-        def write(self, packet: BasePacket) -> bytes:
-            return b""
+        def _read(self) -> BasePacket | TransportEvent | None:
+            return None
 
-        def has_packet(self) -> bool:
+        def _has_packet(self) -> bool:
             return False
 
-        def peek(self) -> BasePacket | None:
-            return None
+        def ready_read(self) -> bool:
+            return False
+
+        def ready_write(self) -> bool:
+            return False
 
     with pt.raises(TypeError):
         cli = Connection(ConnectionRole.CLIENT, transport=NotSupportedTransport, obfuscated=True)
