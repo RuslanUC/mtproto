@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-from mtproto.crypto.aes import ctr256_decrypt, ctr256_encrypt, CtrTuple
+from mtproto.crypto.aes import BaseCryptoBackend, DEFAULT_BACKEND, CtrTuple
 
 
 class _BaseBuffer:
-    __slots__ = ("_data", "_ctr",)
+    __slots__ = ("_data", "_ctr", "_crypto_backend",)
 
-    def __init__(self, data: bytes = b""):
+    def __init__(self, data: bytes = b"", crypto_backend: type[BaseCryptoBackend] = DEFAULT_BACKEND) -> None:
         self._data = bytearray(data)
         self._ctr: CtrTuple | None = None
+        self._crypto_backend = crypto_backend
 
     def __len__(self) -> int:
         return len(self._data)
@@ -48,14 +49,14 @@ class RxBuffer(_BaseBuffer):
             return
         if self._ctr:
             # TODO: inplace decrypt?
-            data = ctr256_decrypt(data, *self._ctr)
+            data = self._crypto_backend.ctr256_decrypt(data, *self._ctr)
         self._data += data
 
     def deobfuscate(self, decrypt: CtrTuple, decrypt_existing: bool = True) -> None:
         self._ctr = decrypt
         if decrypt_existing and self._data and self._ctr:
             # TODO: inplace decrypt
-            self._data = bytearray(ctr256_decrypt(self._data, *self._ctr))
+            self._data = bytearray(self._crypto_backend.ctr256_decrypt(self._data, *self._ctr))
 
 
 class TxBuffer(_BaseBuffer):
@@ -71,7 +72,7 @@ class TxBuffer(_BaseBuffer):
             data = data.get_data()
         if self._ctr:
             # TODO: inplace encrypt
-            data = ctr256_encrypt(data, *self._ctr)
+            data = self._crypto_backend.ctr256_encrypt(data, *self._ctr)
         self._data += data
 
     def get_data(self) -> bytearray:

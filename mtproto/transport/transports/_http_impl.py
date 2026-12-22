@@ -8,6 +8,7 @@ from mtproto.enums import ConnectionRole, TransportEvent, TransportType
 from ._http_base import BaseHttpTransport
 from .. import RxBuffer, TxBuffer
 from ..packets import BasePacket, ErrorPacket, MessagePacket
+from mtproto.crypto import BaseCryptoBackend, DEFAULT_BACKEND
 
 _CORS_HEADERS = [
     (b"Access-Control-Allow-Origin", b"*"),
@@ -34,8 +35,9 @@ class HttpTransport(BaseHttpTransport):
             rx_buffer: RxBuffer,
             tx_buffer: TxBuffer,
             max_packet_size: int = 1024 * 1024,
+            crypto_backend: type[BaseCryptoBackend] = DEFAULT_BACKEND,
     ) -> None:
-        super().__init__(role, rx_buffer, tx_buffer, max_packet_size)
+        super().__init__(role, rx_buffer, tx_buffer, max_packet_size, crypto_backend)
 
         self._conn: h11.Connection | None = None
         self._need_cors_headers = False
@@ -71,7 +73,7 @@ class HttpTransport(BaseHttpTransport):
                 self._length = None
                 if self._skip_data:
                     return None
-                return MessagePacket.parse(event.data)
+                return MessagePacket.parse(event.data, crypto_backend=self.crypto_backend)
             elif isinstance(event, h11.Request):
                 self._need_cors_headers = b"w" in event.target.rpartition(b"/")[-1]
                 for header in event.headers:

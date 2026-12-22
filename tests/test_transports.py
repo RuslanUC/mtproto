@@ -2,6 +2,10 @@ from os import urandom
 from random import randint
 from zlib import crc32
 
+import pytest
+
+from mtproto.crypto import BaseCryptoBackend
+from mtproto.crypto.aes import PyaesCryptoBackend, TgcryptoCryptoBackend
 from mtproto.enums import ConnectionRole, TransportEvent
 from mtproto.transport import Connection, transports
 from mtproto.transport.packets import UnencryptedMessagePacket, QuickAckPacket, ErrorPacket, EncryptedMessagePacket, \
@@ -97,9 +101,10 @@ def test_error(transport_cls: type[BaseTransport], transport_obf: bool):
 
 
 @default_parametrize
-def test_encrypted(transport_cls: type[BaseTransport], transport_obf: bool):
-    srv = Connection(ConnectionRole.SERVER)
-    cli = Connection(ConnectionRole.CLIENT, transport=transport_cls, obfuscated=transport_obf)
+@pytest.mark.parametrize("crypto_backend", [PyaesCryptoBackend, TgcryptoCryptoBackend])
+def test_encrypted(transport_cls: type[BaseTransport], transport_obf: bool, crypto_backend: type[BaseCryptoBackend]):
+    srv = Connection(ConnectionRole.SERVER, crypto_backend=crypto_backend)
+    cli = Connection(ConnectionRole.CLIENT, transport_cls, transport_obf, crypto_backend=crypto_backend)
 
     key_id = int.from_bytes(urandom(4), "little")
     msg_id = urandom(16)
@@ -161,18 +166,20 @@ def test_separate_length(transport_cls: type[BaseTransport], transport_obf: bool
 
 
 @default_parametrize
-def test_encrypt_decrypt(transport_cls: type[BaseTransport], transport_obf: bool):
+@pytest.mark.parametrize("crypto_backend", [PyaesCryptoBackend, TgcryptoCryptoBackend])
+def test_encrypted(transport_cls: type[BaseTransport], transport_obf: bool, crypto_backend: type[BaseCryptoBackend]):
     auth_key = urandom(256)
 
-    srv = Connection(ConnectionRole.SERVER)
-    cli = Connection(ConnectionRole.CLIENT, transport=transport_cls, obfuscated=transport_obf)
+    srv = Connection(ConnectionRole.SERVER, crypto_backend=crypto_backend)
+    cli = Connection(ConnectionRole.CLIENT, transport_cls, transport_obf, crypto_backend=crypto_backend)
 
     to_send_decrypted = DecryptedMessagePacket(
         urandom(8),
         int.from_bytes(urandom(8), "little") >> 1,
         int.from_bytes(urandom(4), "little") >> 1,
         int.from_bytes(urandom(4), "little") >> 1,
-        urandom(1024)
+        urandom(1024),
+        crypto_backend=crypto_backend,
     )
 
     to_send = cli.send(to_send_decrypted.encrypt(auth_key, ConnectionRole.CLIENT))

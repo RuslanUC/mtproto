@@ -87,6 +87,7 @@ def test_socket_telegram_with_session(transport_cls: type[BaseTransport], transp
     to_send = session.send_plain(
         b"\xbe\x7e\x8e\xf1"[::-1] + urandom(16)  # req_pq_multi#be7e8ef1 nonce:int128
     )
+    print(to_send)
     sock.send(to_send)
     # print(f"Sent: {to_send}")
     while True:

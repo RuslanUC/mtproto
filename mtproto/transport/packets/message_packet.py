@@ -4,10 +4,8 @@ from abc import ABC
 from hashlib import sha256, sha1
 from io import BytesIO
 from os import urandom
-from typing import Any
 
-from mtproto.crypto import kdf, ige256_encrypt, ige256_decrypt
-from mtproto.crypto.aes import kdf_v1
+from mtproto.crypto import kdf, kdf_v1, BaseCryptoBackend, DEFAULT_BACKEND
 from mtproto.enums import ConnectionRole
 from mtproto.utils import AutoRepr, Long, Int
 from .base_packet import BasePacket
@@ -16,7 +14,10 @@ from .quick_ack_packet import QuickAckPacket
 
 class MessagePacket(BasePacket, ABC):
     @classmethod
-    def parse(cls, payload: bytes, needs_quick_ack: bool = False) -> MessagePacket | None:
+    def parse(
+            cls, payload: bytes, needs_quick_ack: bool = False, *,
+            crypto_backend: type[BaseCryptoBackend] = DEFAULT_BACKEND,
+    ) -> MessagePacket | None:
         buf = BytesIO(payload)
         auth_key_id = Long.read(buf)
         if auth_key_id == 0:
@@ -26,7 +27,9 @@ class MessagePacket(BasePacket, ABC):
 
         message_key = buf.read(16)
         encrypted_data = buf.read()
-        return EncryptedMessagePacket(auth_key_id, message_key, encrypted_data, needs_quick_ack)
+        return EncryptedMessagePacket(
+            auth_key_id, message_key, encrypted_data, needs_quick_ack, crypto_backend=crypto_backend,
+        )
 
 
 class UnencryptedMessagePacket(MessagePacket, AutoRepr):
@@ -51,13 +54,17 @@ class UnencryptedMessagePacket(MessagePacket, AutoRepr):
 
 
 class EncryptedMessagePacket(MessagePacket, AutoRepr):
-    __slots__ = ("auth_key_id", "message_key", "encrypted_data", "needs_quick_ack",)
+    __slots__ = ("auth_key_id", "message_key", "encrypted_data", "needs_quick_ack", "_crypto_backend",)
 
-    def __init__(self, auth_key_id: int, message_key: bytes, encrypted_data: bytes, needs_quick_ack: bool = False):
+    def __init__(
+            self, auth_key_id: int, message_key: bytes, encrypted_data: bytes, needs_quick_ack: bool = False, *,
+            crypto_backend: type[BaseCryptoBackend] = DEFAULT_BACKEND,
+    ):
         self.auth_key_id = auth_key_id
         self.message_key = message_key
         self.encrypted_data = encrypted_data
         self.needs_quick_ack = needs_quick_ack
+        self._crypto_backend = crypto_backend
 
     def write(self) -> bytes:
         return (
@@ -73,8 +80,8 @@ class EncryptedMessagePacket(MessagePacket, AutoRepr):
         kdf_func = kdf_v1 if v1 else kdf
         aes_key, aes_iv = kdf_func(auth_key, self.message_key, sender_role is ConnectionRole.CLIENT)
 
-        decrypted = ige256_decrypt(self.encrypted_data, aes_key, aes_iv)
-        return DecryptedMessagePacket.parse(decrypted)
+        decrypted = self._crypto_backend.ige256_decrypt(self.encrypted_data, aes_key, aes_iv)
+        return DecryptedMessagePacket.parse(decrypted, crypto_backend=self._crypto_backend)
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, self.__class__):
@@ -88,10 +95,11 @@ class EncryptedMessagePacket(MessagePacket, AutoRepr):
 
 
 class DecryptedMessagePacket(MessagePacket, AutoRepr):
-    __slots__ = ("salt", "session_id", "message_id", "seq_no", "data", "padding",)
+    __slots__ = ("salt", "session_id", "message_id", "seq_no", "data", "padding", "_crypto_backend",)
 
     def __init__(
-            self, salt: bytes, session_id: int, message_id: int, seq_no: int, data: bytes, padding: bytes | None = None
+            self, salt: bytes, session_id: int, message_id: int, seq_no: int, data: bytes, padding: bytes | None = None,
+            *, crypto_backend: type[BaseCryptoBackend] = DEFAULT_BACKEND,
     ):
         self.salt = salt
         self.session_id = session_id
@@ -99,6 +107,7 @@ class DecryptedMessagePacket(MessagePacket, AutoRepr):
         self.seq_no = seq_no
         self.data = data
         self.padding = padding or b""
+        self._crypto_backend = crypto_backend
 
     def write(self) -> bytes:
         raise NotImplementedError(
@@ -107,8 +116,10 @@ class DecryptedMessagePacket(MessagePacket, AutoRepr):
         )
 
     @classmethod
-    def parse(cls, data: bytes, *args, **kwargs) -> DecryptedMessagePacket:
-        buf = BytesIO(data)
+    def parse(
+            cls, payload: bytes, *args, crypto_backend: type[BaseCryptoBackend] = DEFAULT_BACKEND, **kwargs,
+    ) -> DecryptedMessagePacket:
+        buf = BytesIO(payload)
         salt = buf.read(8)
         session_id = Long.read(buf)
         message_id = Long.read(buf)
@@ -122,6 +133,7 @@ class DecryptedMessagePacket(MessagePacket, AutoRepr):
             seq_no,
             buf.read(length),
             buf.read(),
+            crypto_backend=crypto_backend,
         )
 
     def encrypt(self, auth_key: bytes, sender_role: ConnectionRole, v1: bool = False) -> EncryptedMessagePacket:
@@ -149,7 +161,7 @@ class DecryptedMessagePacket(MessagePacket, AutoRepr):
         return EncryptedMessagePacket(
             Long.read_bytes(sha1(auth_key).digest()[-8:]),
             msg_key,
-            ige256_encrypt(data + padding, aes_key, aes_iv),
+            self._crypto_backend.ige256_encrypt(data + padding, aes_key, aes_iv),
         )
 
     def quick_ack_response(self, auth_key: bytes, sender_role: ConnectionRole) -> QuickAckPacket:

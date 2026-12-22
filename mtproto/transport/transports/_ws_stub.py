@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from mtproto.crypto import BaseCryptoBackend, DEFAULT_BACKEND
 from ._ws_base import BaseWsTransport
-from ..packets import BasePacket
 from .. import RxBuffer, TxBuffer
+from ..packets import BasePacket
 from ... import ConnectionRole
 from ...enums import TransportEvent
 
@@ -18,8 +19,9 @@ class WsTransport(BaseWsTransport):
             rx_buffer: RxBuffer,
             tx_buffer: TxBuffer,
             max_packet_size: int = 1024 * 1024,
+            crypto_backend: type[BaseCryptoBackend] = DEFAULT_BACKEND,
     ) -> None:
-        super().__init__(role, rx_buffer, tx_buffer, max_packet_size)
+        super().__init__(role, rx_buffer, tx_buffer, max_packet_size, crypto_backend)
         raise _ERROR
 
     def write(self, packet: BasePacket) -> None:

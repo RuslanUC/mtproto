@@ -31,7 +31,7 @@ class IntermediateTransport(TcpTransport):
         if len(data) == 4:
             return ErrorPacket(int.from_bytes(data, "little", signed=True))
 
-        return MessagePacket.parse(data, is_quick_ack)
+        return MessagePacket.parse(data, is_quick_ack, crypto_backend=self.crypto_backend)
 
     def write(self, packet: BasePacket) -> None:
         data = packet.write()

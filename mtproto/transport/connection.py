@@ -7,6 +7,7 @@ from .packets import BasePacket
 from .transports import AbridgedTransport, HttpTransport
 from .transports._http_base import BaseHttpTransport
 from .transports.base_transport import BaseTransport
+from ..crypto import BaseCryptoBackend, DEFAULT_BACKEND
 from ..enums import ConnectionRole, TransportType, TransportEvent
 
 TransportT = TypeVar("TransportT", bound=BaseTransport)
@@ -15,7 +16,7 @@ TransportT = TypeVar("TransportT", bound=BaseTransport)
 class Connection(Generic[TransportT]):
     __slots__ = (
         "_role", "_rx_buffer", "_tx_buffer", "_transport", "_transport_cls", "_obfuscated",
-        "_transport_param_http_keepalive",
+        "_transport_param_http_keepalive", "_crypto_backend",
     )
 
     def __init__(
@@ -23,13 +24,15 @@ class Connection(Generic[TransportT]):
             role: ConnectionRole = ConnectionRole.CLIENT,
             transport: type[TransportT] = AbridgedTransport,
             obfuscated: bool = False,
+            crypto_backend: type[BaseCryptoBackend] = DEFAULT_BACKEND,
     ):
         self._role = role
-        self._rx_buffer = RxBuffer()
-        self._tx_buffer = TxBuffer()
+        self._rx_buffer = RxBuffer(crypto_backend=crypto_backend)
+        self._tx_buffer = TxBuffer(crypto_backend=crypto_backend)
         self._transport: TransportT | None = None
         self._transport_cls = transport
         self._obfuscated = obfuscated
+        self._crypto_backend = crypto_backend
         self._transport_param_http_keepalive: bool | None = None
 
     def data_received(self, data: bytes | None) -> None:
@@ -46,7 +49,7 @@ class Connection(Generic[TransportT]):
                 "Transport should exist when next_event() method is called and role is ConnectionRole.CLIENT"
             )
 
-        self._transport = BaseTransport.from_buffer(self._rx_buffer, self._tx_buffer)
+        self._transport = BaseTransport.from_buffer(self._rx_buffer, self._tx_buffer, self._crypto_backend)
         if self._transport is None:
             return
         if isinstance(self._transport, BaseHttpTransport) and self._transport_param_http_keepalive is not None:
@@ -60,7 +63,9 @@ class Connection(Generic[TransportT]):
 
     def _client_make_transport_maybe(self) -> None:
         if self._transport is None and self._role is ConnectionRole.CLIENT:
-            self._transport = BaseTransport.new(self._tx_buffer, self._rx_buffer, self._transport_cls, self._obfuscated)
+            self._transport = BaseTransport.new(
+                self._tx_buffer, self._rx_buffer, self._transport_cls, self._obfuscated, self._crypto_backend,
+            )
 
     def send(self, packet: BasePacket | None) -> bytes:
         if self._transport is None and self._role is ConnectionRole.CLIENT:
@@ -77,7 +82,7 @@ class Connection(Generic[TransportT]):
         self._create_transport_if_does_not_exist(False)
         return self._transport is not None and self._transport.has_packet()
 
-    def peek_packet(self) -> BasePacket | None:
+    def peek_packet(self) -> BasePacket | TransportEvent | None:
         self._create_transport_if_does_not_exist(True)
         return self._transport.peek() if self._transport is not None else None
 

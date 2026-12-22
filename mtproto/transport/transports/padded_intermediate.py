@@ -28,10 +28,7 @@ class PaddedIntermediateTransport(IntermediateTransport):
         self.rx_buffer.readexactly(4)
         data = self.rx_buffer.readexactly(length)
         if length > 16:
-            return MessagePacket.parse(
-                data[:(length - length % 4)],
-                is_quick_ack,
-            )
+            return MessagePacket.parse(data[:(length - length % 4)], is_quick_ack, crypto_backend=self.crypto_backend)
 
         if data[:4] == b"\xff\xff\xff\xff":  # TODO: is check for self.role == ConnectionRole.CLIENT needed?
             return QuickAckPacket(data[4:8])

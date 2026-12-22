@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from zlib import crc32
 
+from mtproto.crypto.aes import BaseCryptoBackend, DEFAULT_BACKEND
 from .base_transport import TcpTransport
 from ..buffer import TxBuffer, RxBuffer
 from ..packets import BasePacket, QuickAckPacket, ErrorPacket, MessagePacket
@@ -20,8 +21,9 @@ class FullTransport(TcpTransport):
             rx_buffer: RxBuffer,
             tx_buffer: TxBuffer,
             max_packet_size: int = 1024 * 1024,
+            crypto_backend: type[BaseCryptoBackend] = DEFAULT_BACKEND,
     ) -> None:
-        super().__init__(role, rx_buffer, tx_buffer, max_packet_size)
+        super().__init__(role, rx_buffer, tx_buffer, max_packet_size, crypto_backend)
         self._seq_no_r = self._seq_no_w = 0
 
     def _read(self) -> BasePacket | TransportEvent | None:
@@ -52,7 +54,7 @@ class FullTransport(TcpTransport):
         if len(data) == 4:
             return ErrorPacket(int.from_bytes(data, "little", signed=True))
 
-        return MessagePacket.parse(data, False)
+        return MessagePacket.parse(data, False, crypto_backend=self.crypto_backend)
 
     def write(self, packet: BasePacket) -> None:
         if isinstance(packet, QuickAckPacket):

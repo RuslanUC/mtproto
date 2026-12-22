@@ -2,18 +2,17 @@ from __future__ import annotations
 
 import logging
 
-from .base_transport import TcpTransport, BaseTransport
-import h11
-
 import wsproto
 from wsproto.events import Request, BytesMessage, AcceptConnection, CloseConnection
 
 from mtproto import ConnectionRole
-from mtproto.transport import transports
+from mtproto.crypto import BaseCryptoBackend, DEFAULT_BACKEND
 from mtproto.enums import TransportEvent, TransportType
+from mtproto.transport import transports
 from ._ws_base import BaseWsTransport
-from ..packets import BasePacket
+from .base_transport import TcpTransport, BaseTransport
 from .. import RxBuffer, TxBuffer
+from ..packets import BasePacket
 
 _CORS_HEADERS = [
     (b"Access-Control-Allow-Origin", b"*"),
@@ -37,13 +36,14 @@ class WsTransport(BaseWsTransport):
             rx_buffer: RxBuffer,
             tx_buffer: TxBuffer,
             max_packet_size: int = 1024 * 1024,
+            crypto_backend: type[BaseCryptoBackend] = DEFAULT_BACKEND,
     ) -> None:
-        super().__init__(role, rx_buffer, tx_buffer, max_packet_size)
+        super().__init__(role, rx_buffer, tx_buffer, max_packet_size, crypto_backend)
 
         self._conn: wsproto.WSConnection | None = None
         self._raw: TcpTransport | None = None
-        self._raw_rx = RxBuffer()
-        self._raw_tx = TxBuffer()
+        self._raw_rx = RxBuffer(crypto_backend=crypto_backend)
+        self._raw_tx = TxBuffer(crypto_backend=crypto_backend)
 
     def _write_maybe(self) -> None:
         if self._conn is None:
@@ -101,7 +101,7 @@ class WsTransport(BaseWsTransport):
                 log.warning(f"Got unknown event: {event!r}")
 
         if self.our_role is ConnectionRole.SERVER and self._raw is None:
-            self._raw = BaseTransport.from_buffer(self._raw_rx, self._raw_tx, _only_tcp=True)
+            self._raw = BaseTransport.from_buffer(self._raw_rx, self._raw_tx, self.crypto_backend, _only_tcp=True)
             if self._raw is not None and not self._raw.is_obfuscated:
                 self._raw_tx.write(self._conn.send(CloseConnection(code=1000)))
                 return TransportEvent.DISCONNECT
@@ -115,7 +115,9 @@ class WsTransport(BaseWsTransport):
             self._conn = conn = wsproto.WSConnection(wsproto.ConnectionType.CLIENT)
             to_write = conn.send(Request(host="127.0.0.1", target="/apiws", subprotocols=["binary"]))
             self.tx_buffer.write(to_write)
-            self._raw = BaseTransport.new(self._raw_tx, self._raw_rx, transports.AbridgedTransport, True)
+            self._raw = BaseTransport.new(
+                self._raw_tx, self._raw_rx, transports.AbridgedTransport, True, self.crypto_backend,
+            )
         elif self._conn is None and self.our_role is ConnectionRole.SERVER:
             raise RuntimeError
 
