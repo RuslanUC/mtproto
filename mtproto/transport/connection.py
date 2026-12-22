@@ -86,16 +86,12 @@ class Connection(Generic[TransportT]):
         self._create_transport_if_does_not_exist(True)
         return self._transport.peek() if self._transport is not None else None
 
-    def opposite(self, require_transport: bool = True) -> Connection | None:
-        if self._transport_cls is None:
-            if require_transport:
-                raise ValueError("transport_cls is required!")
-            return None
-
+    def opposite(self) -> Connection | None:
         return Connection(
             role=ConnectionRole.CLIENT if self._role is ConnectionRole.SERVER else ConnectionRole.SERVER,
             transport=self._transport_cls,
             obfuscated=self._obfuscated,
+            crypto_backend=self._crypto_backend,
         )
 
     def transport_recv_ready(self) -> bool:
