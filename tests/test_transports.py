@@ -167,7 +167,7 @@ def test_separate_length(transport_cls: type[BaseTransport], transport_obf: bool
 
 @default_parametrize
 @pytest.mark.parametrize("crypto_backend", [PyaesCryptoBackend, TgcryptoCryptoBackend])
-def test_encrypted(transport_cls: type[BaseTransport], transport_obf: bool, crypto_backend: type[BaseCryptoBackend]):
+def test_encrypt_decrypt(transport_cls: type[BaseTransport], transport_obf: bool, crypto_backend: type[BaseCryptoBackend]):
     auth_key = urandom(256)
 
     srv = Connection(ConnectionRole.SERVER, crypto_backend=crypto_backend)
