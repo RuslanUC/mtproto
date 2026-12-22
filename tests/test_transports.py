@@ -7,7 +7,7 @@ import pytest
 from mtproto.crypto import BaseCryptoBackend
 from mtproto.crypto.aes import PyaesCryptoBackend, TgcryptoCryptoBackend
 from mtproto.enums import ConnectionRole, TransportEvent
-from mtproto.transport import Connection, transports
+from mtproto.transport import Connection, transports, RxBuffer, TxBuffer
 from mtproto.transport.packets import UnencryptedMessagePacket, QuickAckPacket, ErrorPacket, EncryptedMessagePacket, \
     BasePacket, DecryptedMessagePacket
 import pytest as pt
@@ -378,3 +378,25 @@ def test_packet_too_large(transport_cls: type[BaseTransport], transport_obf: boo
     assert srv.next_event() is TransportEvent.DISCONNECT
     assert srv.peek_packet() is TransportEvent.DISCONNECT
     assert srv.next_event() is TransportEvent.DISCONNECT
+
+
+def test_ws_server_handshake_not_framed():
+    srv = Connection(ConnectionRole.SERVER, transport=transports.WsTransport)
+    cli = Connection(ConnectionRole.CLIENT, transport=transports.WsTransport)
+
+    handshake = cli.send(UnencryptedMessagePacket(0, urandom(16)))
+    assert handshake.startswith(b"GET /apiws HTTP/1.1")
+
+    srv.data_received(handshake)
+    assert srv.next_event() is None
+
+    response = srv.send(None)
+    assert response.startswith(b"HTTP/1.1 101 Switching Protocols")
+
+
+def test_ws_ready_read_before_read():
+    srv = transports.WsTransport(ConnectionRole.SERVER, RxBuffer(), TxBuffer())
+    assert srv.ready_read()
+
+    cli = transports.WsTransport(ConnectionRole.CLIENT, RxBuffer(), TxBuffer())
+    assert not cli.ready_read()

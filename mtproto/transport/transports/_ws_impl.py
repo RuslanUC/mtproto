@@ -87,23 +87,23 @@ class WsTransport(BaseWsTransport):
                 self._write_maybe()
             elif self.our_role is ConnectionRole.SERVER and isinstance(event, Request):
                 if "binary" not in event.subprotocols:
-                    self._raw_tx.write(self._conn.send(CloseConnection(code=1000)))
+                    self.tx_buffer.write(self._conn.send(CloseConnection(code=1000)))
                     return TransportEvent.DISCONNECT
                 target = event.target.rpartition("/")[2].removesuffix("_test")
                 if not target.startswith("api"):
-                    self._raw_tx.write(self._conn.send(CloseConnection(code=1000)))
+                    self.tx_buffer.write(self._conn.send(CloseConnection(code=1000)))
                     return TransportEvent.DISCONNECT
                 if "w" not in target[-2:]:
-                    self._raw_tx.write(self._conn.send(CloseConnection(code=1000)))
+                    self.tx_buffer.write(self._conn.send(CloseConnection(code=1000)))
                     return TransportEvent.DISCONNECT
-                self._raw_tx.write(self._conn.send(AcceptConnection(subprotocol="binary")))
+                self.tx_buffer.write(self._conn.send(AcceptConnection(subprotocol="binary")))
             else:
                 log.warning(f"Got unknown event: {event!r}")
 
         if self.our_role is ConnectionRole.SERVER and self._raw is None:
             self._raw = BaseTransport.from_buffer(self._raw_rx, self._raw_tx, self.crypto_backend, _only_tcp=True)
             if self._raw is not None and not self._raw.is_obfuscated:
-                self._raw_tx.write(self._conn.send(CloseConnection(code=1000)))
+                self.tx_buffer.write(self._conn.send(CloseConnection(code=1000)))
                 return TransportEvent.DISCONNECT
         if self._raw is not None:
             return self._raw.read()
@@ -131,7 +131,9 @@ class WsTransport(BaseWsTransport):
         return self.peek() is not None
 
     def ready_read(self) -> bool:
-        return self._conn is not None
+        if self._conn is None:
+            return self.our_role is ConnectionRole.SERVER
+        return True
 
     def ready_write(self) -> bool:
         return True
