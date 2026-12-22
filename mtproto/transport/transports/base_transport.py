@@ -139,8 +139,14 @@ class BaseTransport(ABC):
                 ConnectionRole.SERVER, rx_buf, tx_buf, crypto_backend=crypto_backend,
             )
         elif header == b"POST":
+            if _only_tcp:
+                # TODO: return DISCONNECT?
+                return None
             return transports.HttpTransport(ConnectionRole.SERVER, rx_buf, tx_buf, crypto_backend=crypto_backend)
         elif header == b"GET ":
+            if _only_tcp:
+                # TODO: return DISCONNECT?
+                return None
             # GET requests cannot have body, so assuming that transport is ws
             return transports.WsTransport(ConnectionRole.SERVER, rx_buf, tx_buf, crypto_backend=crypto_backend)
         elif len(rx_buf) >= 8 and rx_buf.peekexactly(4, 4) == b"\x00" * 4:

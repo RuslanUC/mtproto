@@ -492,3 +492,21 @@ def test_ws_connection_closed():
 
     srv.rx_buffer.data_received(client.send(CloseConnection(code=1000)))
     assert srv.read() is TransportEvent.DISCONNECT
+
+
+@pt.mark.parametrize(
+    "header,expected",
+    [
+        (b"POST", transports.HttpTransport),
+        (b"GET ", transports.WsTransport),
+    ]
+)
+def test_from_buffer_only_tcp(header: bytes, expected: type[BaseTransport]) -> None:
+    assert BaseTransport.from_buffer(RxBuffer(header), TxBuffer(), _only_tcp=True) is None
+    transport = BaseTransport.from_buffer(RxBuffer(header), TxBuffer())
+    assert isinstance(transport, expected)
+
+
+def test_from_buffer_only_tcp_allows_tcp() -> None:
+    transport = BaseTransport.from_buffer(RxBuffer(b"\xef"), TxBuffer(), _only_tcp=True)
+    assert isinstance(transport, transports.AbridgedTransport)
