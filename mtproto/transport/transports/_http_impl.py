@@ -26,7 +26,7 @@ class HttpTransport(BaseHttpTransport):
 
     __slots__ = (
         "_conn", "_need_cors_headers", "_length", "_host", "_keep_alive", "_cors_headers",
-        "_skip_data",
+        "_skip_data", "_data",
     )
 
     def __init__(
@@ -43,6 +43,7 @@ class HttpTransport(BaseHttpTransport):
         self._need_cors_headers = False
         self._length: int | None = None
         self._skip_data = False
+        self._data: bytearray | None = None
 
         self._host = b"127.0.0.1"
         self._keep_alive = True
@@ -64,16 +65,23 @@ class HttpTransport(BaseHttpTransport):
             log.debug(f"Got h11 event {event if event in (h11.NEED_DATA, h11.PAUSED) else type(event)}")
             log.debug(f"Our h11 state is {conn.our_state}, theirs is {conn.their_state}")
             if isinstance(event, h11.Data):
-                next_event = conn.next_event()
-                if not isinstance(next_event, h11.EndOfMessage):
-                    raise RuntimeError(f"Expected EndOfMessage, got {next_event!r}")  # noqa TRY004
+                if self._skip_data:
+                    continue
+                if self._data is None:
+                    self._data = bytearray()
+                self._data += event.data
+                continue
+            elif isinstance(event, h11.EndOfMessage):
+                data, self._data = self._data, None
                 if self.our_role is ConnectionRole.CLIENT:
                     log.debug("New h11 cycle")
                     conn.start_next_cycle()
                 self._length = None
                 if self._skip_data:
                     return None
-                return MessagePacket.parse(event.data, crypto_backend=self.crypto_backend)
+                if not data:
+                    continue
+                return MessagePacket.parse(data, crypto_backend=self.crypto_backend)
             elif isinstance(event, h11.Request):
                 self._need_cors_headers = b"w" in event.target.rpartition(b"/")[-1]
                 for header in event.headers:
@@ -95,6 +103,7 @@ class HttpTransport(BaseHttpTransport):
             elif isinstance(event, h11.Response):
                 if event.status_code >= 400:
                     self._skip_data = True
+                    self._data = None
                     return ErrorPacket(event.status_code)
                 continue
             break

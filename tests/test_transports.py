@@ -435,3 +435,25 @@ def test_obfuscated_interop_pyaes_tgcrypto(
     assert isinstance(received, UnencryptedMessagePacket)
     assert received.message_id == message_id
     assert received.message_data == payload
+
+
+def test_http_response_in_chunks():
+    cli = Connection(ConnectionRole.CLIENT, transport=transports.HttpTransport)
+    cli.send(UnencryptedMessagePacket(0, b"request"))
+
+    packet = UnencryptedMessagePacket(int.from_bytes(urandom(2), "little"), urandom(64))
+    body = packet.write()
+    response = (
+        b"HTTP/1.1 200 OK\r\n"
+        b"Content-Type: application/octet-stream\r\n"
+        b"Content-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body
+    )
+    split = response.index(b"\r\n\r\n") + 4 + 5
+
+    cli.data_received(response[:split])
+    assert cli.next_event() is None
+
+    cli.data_received(response[split:])
+    received = cli.next_event()
+    assert isinstance(received, UnencryptedMessagePacket)
+    assert received == packet
