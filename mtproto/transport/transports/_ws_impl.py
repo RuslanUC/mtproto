@@ -102,6 +102,8 @@ class WsTransport(BaseWsTransport):
             else:
                 log.warning(f"Got unknown event: {event!r}")
 
+        self._write_maybe()
+
         if self.our_role is ConnectionRole.SERVER and self._raw is None:
             self._raw = BaseTransport.from_buffer(self._raw_rx, self._raw_tx, self.crypto_backend, _only_tcp=True)
             if self._raw is not None and not self._raw.is_obfuscated:
