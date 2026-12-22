@@ -10,7 +10,7 @@ def ctr(data: bytes, key: bytes, iv: bytearray, state: bytearray) -> bytes:
     out = bytearray(data)
     chunk = cipher.encrypt(iv)
 
-    for i in range(len(data), 16):
+    for i in range(0, len(data), 16):
         for j in range(min(len(data) - i, 16)):
             out[i + j] ^= chunk[state[0]]
 

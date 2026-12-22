@@ -5,11 +5,11 @@ import pytest as pt
 from mtproto import ConnectionRole
 from mtproto.crypto import BaseCryptoBackend
 from mtproto.crypto.aes import PyaesCryptoBackend, TgcryptoCryptoBackend
-from mtproto.transport.packets import DecryptedMessagePacket
+from mtproto.transport.packets import DecryptedMessagePacket, EncryptedMessagePacket
 from mtproto.utils import Long, Int
 
 
-@pt.mark.parametrize("sender_role,v1,crypto_backend", [
+enc_parametrize = pt.mark.parametrize("sender_role,v1,crypto_backend", [
     (ConnectionRole.SERVER, True, PyaesCryptoBackend),
     (ConnectionRole.SERVER, True, TgcryptoCryptoBackend),
     (ConnectionRole.SERVER, False, PyaesCryptoBackend),
@@ -19,10 +19,12 @@ from mtproto.utils import Long, Int
     (ConnectionRole.CLIENT, False, PyaesCryptoBackend),
     (ConnectionRole.CLIENT, False, TgcryptoCryptoBackend),
 ])
-def test_encrypt_decrypt(sender_role: ConnectionRole, v1: bool, crypto_backend: type[BaseCryptoBackend]) -> None:
-    key = urandom(256)
 
-    initial_message = DecryptedMessagePacket(
+
+def _make_encrypted(
+        sender_role: ConnectionRole, v1: bool, crypto_backend: type[BaseCryptoBackend], key: bytes,
+) -> tuple[DecryptedMessagePacket, EncryptedMessagePacket]:
+    decrypted = DecryptedMessagePacket(
         salt=urandom(8),
         session_id=Long.read_bytes(urandom(8)),
         message_id=Long.read_bytes(urandom(8)),
@@ -31,7 +33,14 @@ def test_encrypt_decrypt(sender_role: ConnectionRole, v1: bool, crypto_backend: 
         crypto_backend=crypto_backend,
     )
 
-    encrypted = initial_message.encrypt(key, sender_role, v1)
+    return decrypted, decrypted.encrypt(key, sender_role, v1)
+
+
+@enc_parametrize
+def test_encrypt_decrypt(sender_role: ConnectionRole, v1: bool, crypto_backend: type[BaseCryptoBackend]) -> None:
+    key = urandom(256)
+
+    initial_message, encrypted = _make_encrypted(sender_role, v1, crypto_backend, key)
     decrypted = encrypted.decrypt(key, sender_role, v1)
 
     assert initial_message.salt == decrypted.salt
@@ -39,3 +48,13 @@ def test_encrypt_decrypt(sender_role: ConnectionRole, v1: bool, crypto_backend: 
     assert initial_message.message_id == decrypted.message_id
     assert initial_message.seq_no == decrypted.seq_no
     assert initial_message.data == decrypted.data
+
+
+@enc_parametrize
+def test_decrypt_wrong_auth_key(sender_role: ConnectionRole, v1: bool, crypto_backend: type[BaseCryptoBackend]) -> None:
+    key = urandom(256)
+    _, encrypted = _make_encrypted(sender_role, v1, crypto_backend, key)
+
+    with pt.raises(ValueError, match="Invalid auth_key"):
+        encrypted.decrypt(urandom(256), sender_role, v1)
+

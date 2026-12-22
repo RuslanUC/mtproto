@@ -417,3 +417,21 @@ def test_full_invalid_length() -> None:
     srv = Connection(ConnectionRole.SERVER)
     srv.data_received((8).to_bytes(4, "little") + b"\x00" * 4)
     assert srv.next_event() is TransportEvent.DISCONNECT
+
+
+@pytest.mark.parametrize("crypto_srv", [PyaesCryptoBackend, TgcryptoCryptoBackend])
+@pytest.mark.parametrize("crypto_cli", [PyaesCryptoBackend, TgcryptoCryptoBackend])
+def test_obfuscated_interop_pyaes_tgcrypto(
+        crypto_srv: type[BaseCryptoBackend], crypto_cli: type[BaseCryptoBackend],
+) -> None:
+    cli = Connection(ConnectionRole.CLIENT, transports.IntermediateTransport, True, crypto_backend=crypto_cli)
+    srv = Connection(ConnectionRole.SERVER, crypto_backend=crypto_srv)
+
+    message_id = int.from_bytes(urandom(2), "little")
+    payload = urandom(16)
+    srv.data_received(cli.send(UnencryptedMessagePacket(message_id, payload)))
+
+    received = srv.next_event()
+    assert isinstance(received, UnencryptedMessagePacket)
+    assert received.message_id == message_id
+    assert received.message_data == payload

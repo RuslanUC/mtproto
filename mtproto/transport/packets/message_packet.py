@@ -75,7 +75,7 @@ class EncryptedMessagePacket(MessagePacket, AutoRepr):
 
     def decrypt(self, auth_key: bytes, sender_role: ConnectionRole, v1: bool = False) -> DecryptedMessagePacket:
         if (got_key_id := Long.read_bytes(sha1(auth_key).digest()[-8:])) != self.auth_key_id:
-            raise ValueError(f"Invalid auth_key: expected key with id {self.auth_key_id}, got {got_key_id}")
+            raise ValueError(f"Invalid auth_key: expected key with id {got_key_id}, got {self.auth_key_id}")
 
         kdf_func = kdf_v1 if v1 else kdf
         aes_key, aes_iv = kdf_func(auth_key, self.message_key, sender_role is ConnectionRole.CLIENT)
