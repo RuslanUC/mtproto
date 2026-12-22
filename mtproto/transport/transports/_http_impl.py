@@ -25,8 +25,7 @@ class HttpTransport(BaseHttpTransport):
     TYPE = TransportType.HTTP
 
     __slots__ = (
-        "_conn", "_need_cors_headers", "_length", "_host", "_keep_alive", "_cors_headers",
-        "_skip_data", "_data",
+        "_conn", "_need_cors_headers", "_host", "_keep_alive", "_cors_headers", "_data", "_error_code",
     )
 
     def __init__(
@@ -41,9 +40,8 @@ class HttpTransport(BaseHttpTransport):
 
         self._conn: h11.Connection | None = None
         self._need_cors_headers = False
-        self._length: int | None = None
-        self._skip_data = False
         self._data: bytearray | None = None
+        self._error_code: int | None = None
 
         self._host = b"127.0.0.1"
         self._keep_alive = True
@@ -65,7 +63,7 @@ class HttpTransport(BaseHttpTransport):
             log.debug(f"Got h11 event {event if event in (h11.NEED_DATA, h11.PAUSED) else type(event)}")
             log.debug(f"Our h11 state is {conn.our_state}, theirs is {conn.their_state}")
             if isinstance(event, h11.Data):
-                if self._skip_data:
+                if self._error_code is not None:
                     continue
                 if self._data is None:
                     self._data = bytearray()
@@ -76,9 +74,11 @@ class HttpTransport(BaseHttpTransport):
                 if self.our_role is ConnectionRole.CLIENT:
                     log.debug("New h11 cycle")
                     conn.start_next_cycle()
-                self._length = None
-                if self._skip_data:
-                    return None
+                if self._error_code is not None:
+                    error_code, self._error_code = self._error_code, None
+                    if error_code is None:
+                        raise RuntimeError("Unreachable")
+                    return ErrorPacket(error_code)
                 if not data:
                     continue
                 return MessagePacket.parse(data, crypto_backend=self.crypto_backend)
@@ -87,12 +87,12 @@ class HttpTransport(BaseHttpTransport):
                 for header in event.headers:
                     if header[0] == b"content-length":
                         try:
-                            self._length = int(header[1])
+                            length = int(header[1])
                         except ValueError:
                             log.debug("Invalid \"Content-Length\" header")
                             return TransportEvent.DISCONNECT
                         else:
-                            if self._length > self.max_packet_size:
+                            if length > self.max_packet_size:
                                 log.debug("Invalid packet length")
                                 return TransportEvent.DISCONNECT
                         break
@@ -102,9 +102,8 @@ class HttpTransport(BaseHttpTransport):
                 continue
             elif isinstance(event, h11.Response):
                 if event.status_code >= 400:
-                    self._skip_data = True
                     self._data = None
-                    return ErrorPacket(event.status_code)
+                    self._error_code = event.status_code
                 continue
             break
 

@@ -457,3 +457,22 @@ def test_http_response_in_chunks():
     received = cli.next_event()
     assert isinstance(received, UnencryptedMessagePacket)
     assert received == packet
+
+
+def test_http_error_response_recovery():
+    cli = Connection(ConnectionRole.CLIENT, transport=transports.HttpTransport)
+    cli.send(UnencryptedMessagePacket(0, b"request"))
+
+    cli.data_received(b"HTTP/1.1 404 Not Found\r\nContent-Length: 5\r\n\r\nerror")
+    received = cli.next_event()
+    assert isinstance(received, ErrorPacket)
+    assert received.error_code == 404
+
+    cli.send(UnencryptedMessagePacket(0, b"request"))
+
+    packet = UnencryptedMessagePacket(int.from_bytes(urandom(2), "little"), urandom(16))
+    body = packet.write()
+    cli.data_received(b"HTTP/1.1 200 OK\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
+    received = cli.next_event()
+    assert isinstance(received, UnencryptedMessagePacket)
+    assert received == packet
