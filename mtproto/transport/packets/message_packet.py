@@ -176,11 +176,19 @@ class DecryptedMessagePacket(MessagePacket, AutoRepr):
 
     def quick_ack_response(self, auth_key: bytes, sender_role: ConnectionRole) -> QuickAckPacket:
         key_offset = 88 + (0 if sender_role == ConnectionRole.CLIENT else 8)
-        msg_key_large = sha256(auth_key[key_offset:key_offset + 32] + self.data + self.padding).digest()
+        msg_key_large = sha256(
+            auth_key[key_offset:key_offset + 32]
+            + self.salt
+            + Long.write(self.session_id)
+            + Long.write(self.message_id)
+            + Int.write(self.seq_no)
+            + Int.write(len(self.data))
+            + self.data
+            + self.padding
+        ).digest()
 
-        return QuickAckPacket(
-            Int.write(-abs(Int.read_bytes(msg_key_large[:4])))
-        )
+        quick_ack_token = Int.read_bytes(msg_key_large[:4], signed=False)
+        return QuickAckPacket(Int.write(quick_ack_token | 0x80000000, signed=False))
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, self.__class__):
