@@ -81,6 +81,17 @@ class EncryptedMessagePacket(MessagePacket, AutoRepr):
         aes_key, aes_iv = kdf_func(auth_key, self.message_key, sender_role is ConnectionRole.CLIENT)
 
         decrypted = self._crypto_backend.ige256_decrypt(self.encrypted_data, aes_key, aes_iv)
+
+        if v1:
+            data_length = 32 + Int.read_bytes(decrypted[28:32], signed=False)
+            expected_message_key = sha1(decrypted[:data_length]).digest()[4:20]
+        else:
+            key_offset = 88 + (0 if sender_role is ConnectionRole.CLIENT else 8)
+            expected_message_key = sha256(auth_key[key_offset:key_offset + 32] + decrypted).digest()[8:24]
+
+        if expected_message_key != self.message_key:
+            raise ValueError("Invalid message key")
+
         return DecryptedMessagePacket.parse(decrypted, crypto_backend=self._crypto_backend)
 
     def __eq__(self, other: object) -> bool:
@@ -149,10 +160,9 @@ class DecryptedMessagePacket(MessagePacket, AutoRepr):
         padding = urandom(-(len(data) + 12) % 16 + 12)
 
         if v1:
-            msg_key = sha1(data + padding).digest()[4:20]
+            msg_key = sha1(data).digest()[4:20]
             aes_key, aes_iv = kdf_v1(auth_key, msg_key, sender_role == ConnectionRole.CLIENT)
         else:
-            # 96 = 88 + 8 (8 = incoming message (server message); 0 = outgoing (client message))
             key_offset = 88 + (0 if sender_role == ConnectionRole.CLIENT else 8)
             msg_key_large = sha256(auth_key[key_offset:key_offset + 32] + data + padding).digest()
             msg_key = msg_key_large[8:24]

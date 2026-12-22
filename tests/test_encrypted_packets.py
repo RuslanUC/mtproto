@@ -58,3 +58,35 @@ def test_decrypt_wrong_auth_key(sender_role: ConnectionRole, v1: bool, crypto_ba
     with pt.raises(ValueError, match="Invalid auth_key"):
         encrypted.decrypt(urandom(256), sender_role, v1)
 
+
+@enc_parametrize
+def test_decrypt_tampered_ciphertext(
+        sender_role: ConnectionRole, v1: bool, crypto_backend: type[BaseCryptoBackend],
+) -> None:
+    key = urandom(256)
+    _, encrypted = _make_encrypted(sender_role, v1, crypto_backend, key)
+
+    tampered_data = bytearray(encrypted.encrypted_data)
+    tampered_data[0] ^= 0x01
+    tampered = EncryptedMessagePacket(
+        encrypted.auth_key_id, encrypted.message_key, bytes(tampered_data), crypto_backend=crypto_backend,
+    )
+
+    with pt.raises(ValueError, match="Invalid message key"):
+        tampered.decrypt(key, sender_role, v1)
+
+
+@enc_parametrize
+def test_decrypt_wrong_message_key(
+        sender_role: ConnectionRole, v1: bool, crypto_backend: type[BaseCryptoBackend],
+) -> None:
+    key = urandom(256)
+    _, encrypted = _make_encrypted(sender_role, v1, crypto_backend, key)
+
+    wrong_key = EncryptedMessagePacket(
+        encrypted.auth_key_id, urandom(16), encrypted.encrypted_data, crypto_backend=crypto_backend,
+    )
+
+    with pt.raises(ValueError, match="Invalid message key"):
+        wrong_key.decrypt(key, sender_role, v1)
+
